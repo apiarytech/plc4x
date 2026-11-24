@@ -24,7 +24,6 @@ import (
 	"fmt"
 	"math"
 	"math/big"
-	"reflect"
 
 	"github.com/apache/plc4x/plc4go/spi/errors"
 	"github.com/apache/plc4x/plc4go/spi/utils"
@@ -117,8 +116,139 @@ func ReadEnumGenericFailing(ctx context.Context, readBuffer utils.ReadBuffer, ac
 			return 0, errors.Errorf("unmapped value %d", rawValue)
 		}
 		return BACnetDoorValue(rawValue), nil
+	case BACnetAccessPassbackMode:
+		if value := uint8(rawValue); rawValue > math.MaxUint8 || !BACnetAccessPassbackModeKnows(value) {
+			return 0, errors.Errorf("unmapped value %d", rawValue)
+		}
+		return BACnetAccessPassbackMode(rawValue), nil
+	case BACnetAccessRuleLocationSpecifier:
+		if value := uint8(rawValue); rawValue > math.MaxUint8 || !BACnetAccessRuleLocationSpecifierKnows(value) {
+			return 0, errors.Errorf("unmapped value %d", rawValue)
+		}
+		return BACnetAccessRuleLocationSpecifier(rawValue), nil
+	case BACnetAccessRuleTimeRangeSpecifier:
+		if value := uint8(rawValue); rawValue > math.MaxUint8 || !BACnetAccessRuleTimeRangeSpecifierKnows(value) {
+			return 0, errors.Errorf("unmapped value %d", rawValue)
+		}
+		return BACnetAccessRuleTimeRangeSpecifier(rawValue), nil
+	case BACnetAuthenticationFactorType:
+		if value := uint8(rawValue); rawValue > math.MaxUint8 || !BACnetAuthenticationFactorTypeKnows(value) {
+			return 0, errors.Errorf("unmapped value %d", rawValue)
+		}
+		return BACnetAuthenticationFactorType(rawValue), nil
+	case BACnetAuthenticationStatus:
+		if value := uint8(rawValue); rawValue > math.MaxUint8 || !BACnetAuthenticationStatusKnows(value) {
+			return 0, errors.Errorf("unmapped value %d", rawValue)
+		}
+		return BACnetAuthenticationStatus(rawValue), nil
+	case BACnetBackupState:
+		if value := uint8(rawValue); rawValue > math.MaxUint8 || !BACnetBackupStateKnows(value) {
+			return 0, errors.Errorf("unmapped value %d", rawValue)
+		}
+		return BACnetBackupState(rawValue), nil
+	case BACnetConfirmedServiceRequestConfirmedTextMessageMessagePriority:
+		if value := uint8(rawValue); rawValue > math.MaxUint8 || !BACnetConfirmedServiceRequestConfirmedTextMessageMessagePriorityKnows(value) {
+			return 0, errors.Errorf("unmapped value %d", rawValue)
+		}
+		return BACnetConfirmedServiceRequestConfirmedTextMessageMessagePriority(rawValue), nil
+	case BACnetConfirmedServiceRequestGetEnrollmentSummaryAcknowledgementFilter:
+		if value := uint8(rawValue); rawValue > math.MaxUint8 || !BACnetConfirmedServiceRequestGetEnrollmentSummaryAcknowledgementFilterKnows(value) {
+			return 0, errors.Errorf("unmapped value %d", rawValue)
+		}
+		return BACnetConfirmedServiceRequestGetEnrollmentSummaryAcknowledgementFilter(rawValue), nil
+	case BACnetConfirmedServiceRequestGetEnrollmentSummaryEventStateFilter:
+		if value := uint8(rawValue); rawValue > math.MaxUint8 || !BACnetConfirmedServiceRequestGetEnrollmentSummaryEventStateFilterKnows(value) {
+			return 0, errors.Errorf("unmapped value %d", rawValue)
+		}
+		return BACnetConfirmedServiceRequestGetEnrollmentSummaryEventStateFilter(rawValue), nil
+	case BACnetFaultType:
+		if value := uint8(rawValue); rawValue > math.MaxUint8 || !BACnetFaultTypeKnows(value) {
+			return 0, errors.Errorf("unmapped value %d", rawValue)
+		}
+		return BACnetFaultType(rawValue), nil
+	case BACnetIPMode:
+		if value := uint8(rawValue); rawValue > math.MaxUint8 || !BACnetIPModeKnows(value) {
+			return 0, errors.Errorf("unmapped value %d", rawValue)
+		}
+		return BACnetIPMode(rawValue), nil
+	case BACnetLiftCarDoorCommand:
+		if value := uint8(rawValue); rawValue > math.MaxUint8 || !BACnetLiftCarDoorCommandKnows(value) {
+			return 0, errors.Errorf("unmapped value %d", rawValue)
+		}
+		return BACnetLiftCarDoorCommand(rawValue), nil
+	case BACnetLiftGroupMode:
+		if value := uint8(rawValue); rawValue > math.MaxUint8 || !BACnetLiftGroupModeKnows(value) {
+			return 0, errors.Errorf("unmapped value %d", rawValue)
+		}
+		return BACnetLiftGroupMode(rawValue), nil
+	case BACnetLightingInProgress:
+		if value := uint8(rawValue); rawValue > math.MaxUint8 || !BACnetLightingInProgressKnows(value) {
+			return 0, errors.Errorf("unmapped value %d", rawValue)
+		}
+		return BACnetLightingInProgress(rawValue), nil
+	case BACnetNetworkNumberQuality:
+		if value := uint8(rawValue); rawValue > math.MaxUint8 || !BACnetNetworkNumberQualityKnows(value) {
+			return 0, errors.Errorf("unmapped value %d", rawValue)
+		}
+		return BACnetNetworkNumberQuality(rawValue), nil
+	case BACnetProtocolLevel:
+		if value := uint8(rawValue); rawValue > math.MaxUint8 || !BACnetProtocolLevelKnows(value) {
+			return 0, errors.Errorf("unmapped value %d", rawValue)
+		}
+		return BACnetProtocolLevel(rawValue), nil
+	case BACnetRouterEntryStatus:
+		if value := uint8(rawValue); rawValue > math.MaxUint8 || !BACnetRouterEntryStatusKnows(value) {
+			return 0, errors.Errorf("unmapped value %d", rawValue)
+		}
+		return BACnetRouterEntryStatus(rawValue), nil
+	case BACnetSecurityLevel:
+		if value := uint8(rawValue); rawValue > math.MaxUint8 || !BACnetSecurityLevelKnows(value) {
+			return 0, errors.Errorf("unmapped value %d", rawValue)
+		}
+		return BACnetSecurityLevel(rawValue), nil
+	case BACnetSecurityPolicy:
+		if value := uint8(rawValue); rawValue > math.MaxUint8 || !BACnetSecurityPolicyKnows(value) {
+			return 0, errors.Errorf("unmapped value %d", rawValue)
+		}
+		return BACnetSecurityPolicy(rawValue), nil
+	case BACnetTimerState:
+		if value := uint8(rawValue); rawValue > math.MaxUint8 || !BACnetTimerStateKnows(value) {
+			return 0, errors.Errorf("unmapped value %d", rawValue)
+		}
+		return BACnetTimerState(rawValue), nil
+	case BACnetTimerTransition:
+		if value := uint8(rawValue); rawValue > math.MaxUint8 || !BACnetTimerTransitionKnows(value) {
+			return 0, errors.Errorf("unmapped value %d", rawValue)
+		}
+		return BACnetTimerTransition(rawValue), nil
+	case BACnetUnconfirmedServiceChoice:
+		if value := uint8(rawValue); rawValue > math.MaxUint8 || !BACnetUnconfirmedServiceChoiceKnows(value) {
+			return 0, errors.Errorf("unmapped value %d", rawValue)
+		}
+		return BACnetUnconfirmedServiceChoice(rawValue), nil
+	case BACnetWriteStatus:
+		if value := uint8(rawValue); rawValue > math.MaxUint8 || !BACnetWriteStatusKnows(value) {
+			return 0, errors.Errorf("unmapped value %d", rawValue)
+		}
+		return BACnetWriteStatus(rawValue), nil
+	case NPDUNetworkPriority:
+		if value := uint8(rawValue); rawValue > math.MaxUint8 || !NPDUNetworkPriorityKnows(value) {
+			return 0, errors.Errorf("unmapped value %d", rawValue)
+		}
+		return NPDUNetworkPriority(rawValue), nil
+	case SecurityResponseCode:
+		if value := uint8(rawValue); rawValue > math.MaxUint8 || !SecurityResponseCodeKnows(value) {
+			return 0, errors.Errorf("unmapped value %d", rawValue)
+		}
+		return SecurityResponseCode(rawValue), nil
+	case BVLCResultCode:
+		if value := uint16(rawValue); rawValue > math.MaxUint16 || !BVLCResultCodeKnows(value) {
+			return 0, errors.Errorf("unmapped value %d", rawValue)
+		}
+		return BVLCResultCode(rawValue), nil
 	default:
-		panic(fmt.Sprintf("support for %T not yet implemented", template))
+		// Device data reaches this parser, so an unsupported template must fail the parse, not panic.
+		return nil, errors.Errorf("support for %T not yet implemented", template)
 	}
 }
 
@@ -221,11 +351,7 @@ func ReadEnumGeneric(ctx context.Context, readBuffer utils.ReadBuffer, actualLen
 	case BACnetAccumulatorRecordAccumulatorStatus:
 		return BACnetAccumulatorRecordAccumulatorStatus(rawValue), nil
 	default:
-		panic(fmt.Sprintf("doesn't work yet... implement manually support for %T", template))
-		// TODO: this doesn't work
-		value := reflect.New(reflect.TypeOf(template)).Elem()
-		value.Set(reflect.ValueOf(rawValue))
-		return value.Interface(), nil
+		return nil, errors.Errorf("support for %T not yet implemented", template)
 	}
 }
 
@@ -534,15 +660,8 @@ func WriteEnumGeneric(ctx context.Context, writeBuffer utils.WriteBuffer, value 
 		panic(fmt.Sprintf("doesn't work yet... implement manually support for %T", value))
 	}
 
-	if valueValue <= 0xff {
-		bitsToWrite = 8
-	} else if valueValue <= 0xffff {
-		bitsToWrite = 16
-	} else if valueValue <= 0xffffffff {
-		bitsToWrite = 32
-	} else {
-		bitsToWrite = 32
-	}
+	// As many octets as the tag header's length says (requiredLength), 3 included.
+	bitsToWrite = uint8(8 * requiredLength(uint(valueValue)))
 	var withWriterArgs []utils.WithWriterArgs
 	if stringer, ok := value.(fmt.Stringer); ok {
 		withWriterArgs = append(withWriterArgs, utils.WithAdditionalStringRepresentation(stringer.String()))
@@ -554,16 +673,7 @@ func WriteProprietaryEnumGeneric(ctx context.Context, writeBuffer utils.WriteBuf
 	if !shouldWrite {
 		return nil
 	}
-	bitsToWrite := uint8(0)
-	if value <= 0xff {
-		bitsToWrite = 8
-	} else if value <= 0xffff {
-		bitsToWrite = 16
-	} else if value <= 0xffffffff {
-		bitsToWrite = 32
-	} else {
-		bitsToWrite = 32
-	}
+	bitsToWrite := uint8(8 * requiredLength(uint(value)))
 	return writeBuffer.WriteUint32("proprietaryValue", bitsToWrite, value, utils.WithAdditionalStringRepresentation("VENDOR_PROPRIETARY_VALUE"))
 }
 
@@ -652,6 +762,10 @@ func ParseVarUint(ctx context.Context, data []byte) uint32 {
 }
 
 func WriteVarUint(value uint32) []byte {
+	if value == 0 {
+		// An Enumerated or Unsigned 0 still has one data octet; big.Int encodes 0 as no bytes.
+		return []byte{0}
+	}
 	return big.NewInt(int64(value)).Bytes()
 }
 
@@ -811,24 +925,29 @@ func CreateUnsignedPayload(value uint) (length uint32, payload BACnetTagPayloadU
 	var valueUint48 *uint64
 	var valueUint56 *uint64
 	var valueUint64 *uint64
-	switch {
-	case value < 0x100:
-		length = 1
-		_valueUint8 := uint8(value)
+	v := uint64(value)
+	length = requiredLength(value)
+	switch length {
+	case 1:
+		_valueUint8 := uint8(v)
 		valueUint8 = &_valueUint8
-	case value < 0x10000:
-		length = 2
-		_valueUint16 := uint16(value)
+	case 2:
+		_valueUint16 := uint16(v)
 		valueUint16 = &_valueUint16
-	case value < 0x1000000:
-		length = 3
-		_valueUint24 := uint32(value)
+	case 3:
+		_valueUint24 := uint32(v)
 		valueUint24 = &_valueUint24
-		//TODO: support more than 32bit
+	case 4:
+		_valueUint32 := uint32(v)
+		valueUint32 = &_valueUint32
+	case 5:
+		valueUint40 = &v
+	case 6:
+		valueUint48 = &v
+	case 7:
+		valueUint56 = &v
 	default:
-		length = 4
-		valueUint32_ := uint32(value)
-		valueUint32 = &valueUint32_
+		valueUint64 = &v
 	}
 	payload = NewBACnetTagPayloadUnsignedInteger(length, valueUint8, valueUint16, valueUint24, valueUint32, valueUint40, valueUint48, valueUint56, valueUint64)
 	return
@@ -836,7 +955,7 @@ func CreateUnsignedPayload(value uint) (length uint32, payload BACnetTagPayloadU
 
 func CreateBACnetApplicationTagSignedInteger(value int) BACnetApplicationTagSignedInteger {
 	length, payload := CreateSignedPayload(value)
-	header := CreateBACnetTagHeaderBalanced(true, uint8(BACnetDataType_SIGNED_INTEGER), length)
+	header := CreateBACnetTagHeaderBalanced(false, uint8(BACnetDataType_SIGNED_INTEGER), length)
 	return NewBACnetApplicationTagSignedInteger(header, payload)
 }
 
@@ -846,32 +965,48 @@ func CreateBACnetContextTagSignedInteger(tagNumber uint8, value int) BACnetConte
 	return NewBACnetContextTagSignedInteger(header, payload)
 }
 
+// CreateSignedPayload encodes value in the fewest octets that hold it in two's complement (BACnet clause 20.2.5).
 func CreateSignedPayload(value int) (uint32, BACnetTagPayloadSignedInteger) {
-	var length uint32
 	var valueInt8 *int8
 	var valueInt16 *int16
 	var valueInt24 *int32
 	var valueInt32 *int32
-	switch {
-	case value < 0x100:
-		length = 1
-		_valueInt8 := int8(value)
-		valueInt8 = &_valueInt8
-	case value < 0x10000:
-		length = 2
-		_valueInt16 := int16(value)
-		valueInt16 = &_valueInt16
-	case value < 0x1000000:
-		length = 3
-		_valueInt24 := int32(value)
-		valueInt24 = &_valueInt24
-		//TODO: support more than 32bit
-	default:
-		length = 4
-		_valueInt32 := int32(value)
-		valueInt32 = &_valueInt32
+	var valueInt40 *int64
+	var valueInt48 *int64
+	var valueInt56 *int64
+	var valueInt64 *int64
+	v := int64(value)
+	length := uint32(8)
+	for octets := uint32(1); octets < 8; octets++ {
+		limit := int64(1) << (8*octets - 1)
+		if v >= -limit && v < limit {
+			length = octets
+			break
+		}
 	}
-	payload := NewBACnetTagPayloadSignedInteger(length, valueInt8, valueInt16, valueInt24, valueInt32, nil, nil, nil, nil)
+	switch length {
+	case 1:
+		_valueInt8 := int8(v)
+		valueInt8 = &_valueInt8
+	case 2:
+		_valueInt16 := int16(v)
+		valueInt16 = &_valueInt16
+	case 3:
+		_valueInt24 := int32(v)
+		valueInt24 = &_valueInt24
+	case 4:
+		_valueInt32 := int32(v)
+		valueInt32 = &_valueInt32
+	case 5:
+		valueInt40 = &v
+	case 6:
+		valueInt48 = &v
+	case 7:
+		valueInt56 = &v
+	default:
+		valueInt64 = &v
+	}
+	payload := NewBACnetTagPayloadSignedInteger(length, valueInt8, valueInt16, valueInt24, valueInt32, valueInt40, valueInt48, valueInt56, valueInt64)
 	return length, payload
 }
 
@@ -918,13 +1053,15 @@ func CreateBACnetContextTagDouble(tagNumber uint8, value float64) BACnetContextT
 	return NewBACnetContextTagDouble(header, NewBACnetTagPayloadDouble(value))
 }
 
+// CreateBACnetApplicationTagOctetString's header length is the number of octets: unlike a Character String or a
+// Bit String, an Octet String has no leading octet before its content (ASHRAE 135 Clause 20.2.8).
 func CreateBACnetApplicationTagOctetString(value []byte) BACnetApplicationTagOctetString {
-	header := CreateBACnetTagHeaderBalanced(false, uint8(BACnetDataType_OCTET_STRING), uint32(len(value)+1))
+	header := CreateBACnetTagHeaderBalanced(false, uint8(BACnetDataType_OCTET_STRING), uint32(len(value)))
 	return NewBACnetApplicationTagOctetString(header, NewBACnetTagPayloadOctetString(value))
 }
 
 func CreateBACnetContextTagOctetString(tagNumber uint8, value []byte) BACnetContextTagOctetString {
-	header := CreateBACnetTagHeaderBalanced(true, tagNumber, uint32(len(value)+1))
+	header := CreateBACnetTagHeaderBalanced(true, tagNumber, uint32(len(value)))
 	return NewBACnetContextTagOctetString(header, NewBACnetTagPayloadOctetString(value))
 }
 
@@ -1005,17 +1142,11 @@ func CreateBACnetContextTagTime(tagNumber uint8, hour, minute, second, fractiona
 	return NewBACnetContextTagTime(header, NewBACnetTagPayloadTime(hour, minute, second, fractional))
 }
 
+// requiredLength returns the fewest octets (1 to 8) that hold value unsigned.
 func requiredLength(value uint) uint32 {
-	var length uint32
-	switch {
-	case value < 0x100:
-		length = 1
-	case value < 0x10000:
-		length = 2
-	case value < 0x1000000:
-		length = 3
-	default:
-		length = 4
+	length := uint32(1)
+	for v := uint64(value) >> 8; v != 0; v >>= 8 {
+		length++
 	}
 	return length
 }

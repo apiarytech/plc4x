@@ -1069,12 +1069,15 @@
     [simple vstring '8 * numBytes' customString ]
 ]
 
+// bytesReturned: the data bytes after the attribute (Serial Interface User Guide 7.2, "Bytes Returned"), for
+// the attributes the guide marks dynamic their most. NetworkTerminalLevels, TerminalLevel, LogicalAssignment,
+// Delays, MinimumLevels and MaximumLevels are one more than the guide gives; no capture shows their longest reply.
 [enum uint 8 Attribute(uint 8 bytesReturned)
     ['0x00' Manufacturer              [ '8']]
     ['0x01' Type                      [ '8']]
     ['0x02' FirmwareVersion           [ '8']]
     ['0x03' Summary                   [ '9']]
-    ['0x04' ExtendedDiagnosticSummary ['13']]
+    ['0x04' ExtendedDiagnosticSummary ['12']]
     ['0x05' NetworkTerminalLevels     ['13']]
     ['0x06' TerminalLevel             ['13']]
     ['0x07' NetworkVoltage            [ '5']]
@@ -1184,11 +1187,14 @@
             [array  byte        terminalLevels        count 'numBytes-1'       ]
             [simple byte        reStrikeDelay                   ]
         ]
+        // Serial Interface User Guide 7.2: the unit flags, the GAV store enable bytes and the time from the last
+        // recovery of mains, 4 bytes at most; the length is dynamic, so a GAV store enable byte is there only
+        // when the reply is long enough for it next to the unit flags and the time.
         ['OutputUnitSummary'            IdentifyReplyCommandOutputUnitSummary
             [simple   IdentifyReplyCommandUnitSummary
                              unitFlags                              ]
-            [optional byte   gavStoreEnabledByte1  'numBytes>1'     ]
-            [optional byte   gavStoreEnabledByte2  'numBytes>2'     ]
+            [optional byte   gavStoreEnabledByte1  'numBytes>2'     ]
+            [optional byte   gavStoreEnabledByte2  'numBytes>3'     ]
             [simple   uint 8 timeFromLastRecoverOfMainsInSeconds    ]
         ]
         ['DSIStatus'                    IdentifyReplyCommandDSIStatus

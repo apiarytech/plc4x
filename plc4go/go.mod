@@ -19,12 +19,11 @@
 
 module github.com/apache/plc4x/plc4go
 
-go 1.27
-
-toolchain go1.27.0
+go 1.27.3
 
 require (
 	github.com/ajankovic/xdiff v0.0.1
+	github.com/apiarytech/waggle v0.0.0-20261213040322-fc3dc906710e
 	github.com/fatih/color v1.19.0
 	github.com/gopacket/gopacket v1.8.0
 	github.com/rs/zerolog v1.35.1

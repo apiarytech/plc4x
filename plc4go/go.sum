@@ -1,5 +1,7 @@
 github.com/ajankovic/xdiff v0.0.1 h1:V1cj8t5xwYzm6ZGPqPOlAc9AIajXuTEn41D/1MJBWMM=
 github.com/ajankovic/xdiff v0.0.1/go.mod h1:SUmEZ67uB97I0zkiuQ+lb+LOms9ipn8X+p+2RdJV710=
+github.com/apiarytech/waggle v0.0.0-20261213040322-fc3dc906710e h1:Hu1Yu3bQy1iWIMicp52cWRIHpAVpguJK+eMBLZREaIU=
+github.com/apiarytech/waggle v0.0.0-20261213040322-fc3dc906710e/go.mod h1:+cQPTq8NEH8fgD9lCkLwO5i4BOJ6shxTONO0waVXYgo=
 github.com/fatih/color v1.19.0 h1:Zp3PiM21/9Ld6FzSKyL5c/BULoe/ONr9KlbYVOfG8+w=
 github.com/fatih/color v1.19.0/go.mod h1:zNk67I0ZUT1bEGsSGyCZYZNrHuTkJJB+r6Q9VuMi0LE=
 github.com/google/go-cmp v0.7.0 h1:wk8382ETsv4JYUZwIsn6YpYiWiBsYLSJiTsyBybVuN8=

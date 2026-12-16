@@ -40,6 +40,11 @@ const (
 	// recommends 8 (two thirds of the default k of 12) and plc4j's Iec60870Connection hard-codes
 	// exactly that.
 	defaultAckThreshold = 8
+	// defaultAckTimeout is the IEC 60870-5-104 't2': a received I-format frame is acknowledged at
+	// the latest this long after it arrived, even when fewer than w have come in. The standard's
+	// default of 10 s is below the station's t1 of 15 s, after which a station whose frames are
+	// still unacknowledged closes the connection.
+	defaultAckTimeout = 10 * time.Second
 	// maxAckThreshold is the largest window the sequence number can express: the receive sequence
 	// number is 15 bits wide.
 	maxAckThreshold = 32767
@@ -56,6 +61,8 @@ type Configuration struct {
 	// ackThreshold is how many I-format frames may go unacknowledged before an S-format
 	// acknowledgement is sent ('w' in the standard).
 	ackThreshold uint16
+	// ackTimeout is how long a received I-format frame may go unacknowledged ('t2').
+	ackTimeout time.Duration
 	// selectBeforeOperate makes every command a select, confirmed by the station, followed by the
 	// execute (IEC 60870-5-101, 7.2.6.26): the station checks the point can be commanded before
 	// anything moves. Off by default, a command is executed directly.
@@ -67,6 +74,7 @@ func DefaultConfiguration() Configuration {
 	return Configuration{
 		requestTimeout: defaultRequestTimeout,
 		ackThreshold:   defaultAckThreshold,
+		ackTimeout:     defaultAckTimeout,
 	}
 }
 
@@ -103,6 +111,17 @@ func ParseFromOptions(localLog zerolog.Logger, connectionOptions map[string][]st
 			return Configuration{}, errors.Errorf("ack-threshold may not be larger than %d. Was %d", maxAckThreshold, parsedInt)
 		}
 		configuration.ackThreshold = uint16(parsedInt)
+	}
+
+	if ackTimeoutString := reader.Get("ack-timeout-ms"); ackTimeoutString != "" {
+		parsedInt, err := strconv.ParseUint(ackTimeoutString, 10, 32)
+		if err != nil {
+			return Configuration{}, errors.Wrapf(err, "Error parsing ack-timeout-ms %s", ackTimeoutString)
+		}
+		if parsedInt == 0 {
+			return Configuration{}, errors.New("ack-timeout-ms must be greater than zero")
+		}
+		configuration.ackTimeout = time.Duration(parsedInt) * time.Millisecond
 	}
 
 	if selectString := reader.Get("select-before-operate"); selectString != "" {

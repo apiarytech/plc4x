@@ -26,6 +26,7 @@ import (
 	"slices"
 	"sync"
 	"sync/atomic"
+	"time"
 
 	"github.com/rs/zerolog"
 
@@ -88,6 +89,9 @@ type Connection struct {
 	// nextExpectedSequenceNo is the send sequence number the station is expected to use next, which
 	// is exactly what an S-format acknowledgement has to carry.
 	nextExpectedSequenceNo uint16
+	// firstUnacknowledged is when the oldest frame not acknowledged yet arrived; the worker
+	// acknowledges it once it is ackTimeout ('t2') old.
+	firstUnacknowledged time.Time
 	// sendSequenceNo is the send sequence number of the next I-format frame this side sends: the
 	// commands.
 	sendSequenceNo uint16
@@ -300,7 +304,9 @@ func (c *Connection) startIncomingWorker() {
 	c.lifecycleMutex.Unlock()
 
 	incomingMessageChannel := c.messageCodec.GetDefaultIncomingMessageChannel()
+	ackTicker := time.NewTicker(ackCheckInterval(c.configuration.ackTimeout))
 	c.wg.Go(func() {
+		defer ackTicker.Stop()
 		defer func() {
 			if err := recover(); err != nil {
 				c.log.Error().
@@ -316,6 +322,8 @@ func (c *Connection) startIncomingWorker() {
 				return
 			case message := <-incomingMessageChannel:
 				c.handleIncomingMessage(workerCtx, message)
+			case <-ackTicker.C:
+				c.acknowledgeIfDue(workerCtx, time.Now())
 			}
 		}
 	})
@@ -470,12 +478,37 @@ func decodableAsdu(asdu readWriteModel.ASDU) bool {
 	return !asdu.GetStructureQualifier() || len(asdu.GetInformationObjects()) <= 1
 }
 
+// acknowledgeIfDue sends an S-format acknowledgement when the oldest unacknowledged frame has
+// waited 't2': a station sending fewer than w frames in t1 would otherwise close the connection.
+func (c *Connection) acknowledgeIfDue(ctx context.Context, now time.Time) {
+	c.ackMutex.Lock()
+	if c.unacknowledged == 0 || now.Sub(c.firstUnacknowledged) < c.configuration.ackTimeout {
+		c.ackMutex.Unlock()
+		return
+	}
+	c.unacknowledged = 0
+	nextExpected := c.nextExpectedSequenceNo
+	c.ackMutex.Unlock()
+	if err := c.messageCodec.Send(ctx, "acknowledge", readWriteModel.NewAPDUSFormat(commandSupervisoryFormat, nextExpected<<1)); err != nil {
+		c.log.Error().Err(err).Msg("Failed to acknowledge received data frames")
+	}
+}
+
+// ackCheckInterval is how often the worker looks for a due acknowledgement: a tenth of t2, at
+// least every second and at most every 10 ms.
+func ackCheckInterval(ackTimeout time.Duration) time.Duration {
+	return min(max(ackTimeout/10, 10*time.Millisecond), time.Second)
+}
+
 // noteReceivedDataFrame records an I-format frame and reports the sequence number to acknowledge
 // plus whether an acknowledgement is due. The window is the standard's 'w' parameter.
 func (c *Connection) noteReceivedDataFrame(sendSequenceNo uint16) (uint16, bool) {
 	c.ackMutex.Lock()
 	defer c.ackMutex.Unlock()
 	c.nextExpectedSequenceNo = (sendSequenceNo + 1) & sequenceNumberMask
+	if c.unacknowledged == 0 {
+		c.firstUnacknowledged = time.Now()
+	}
 	c.unacknowledged++
 	if c.unacknowledged < c.configuration.ackThreshold {
 		return c.nextExpectedSequenceNo, false

@@ -83,6 +83,13 @@ func (m *MessageCodec) GetCodec() spi.MessageCodec {
 
 func (m *MessageCodec) Send(ctx context.Context, interactionInfo string, message spi.Message) error {
 	m.log.Trace().Str("interactionInfo", interactionInfo).Msg("Sending message")
+	if raw, ok := message.(rawPacket); ok {
+		// A write, serialized already (Writer.go).
+		if err := m.GetTransportInstance().Write(ctx, raw); err != nil {
+			return errors.Wrap(err, "error sending request")
+		}
+		return nil
+	}
 	packet, ok := message.(readWriteModel.CIPEncapsulationPacket)
 	if !ok {
 		return errors.Errorf("message is not a CIPEncapsulationPacket, got %T", message)

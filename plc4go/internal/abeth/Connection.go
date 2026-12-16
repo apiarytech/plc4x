@@ -296,11 +296,12 @@ func (c *Connection) stopStrayMessageDrain() {
 
 func (c *Connection) GetMetadata() apiModel.PlcConnectionMetadata {
 	return &_default.DefaultConnectionMetadata{
-		// ab-eth is read-only in plc4x: the mspec has no write command at all, and plc4j's
-		// AbEthDriver overrides canRead and nothing else. Subscribing works because it is emulated
-		// by polling the read path, the same way plc4j's PollingSubscriptionConnectionBase does it.
+		// Writing is "protected typed logical write", built by the driver as the mspec has only the
+		// read (Writer.go); plc4j's AbEthDriver overrides canRead and nothing else. Subscribing
+		// works because it is emulated by polling the read path, the same way plc4j's
+		// PollingSubscriptionConnectionBase does it.
 		ProvidesReading:     true,
-		ProvidesWriting:     false,
+		ProvidesWriting:     true,
 		ProvidesSubscribing: true,
 		ProvidesBrowsing:    false,
 	}
@@ -310,6 +311,20 @@ func (c *Connection) ReadRequestBuilder() apiModel.PlcReadRequestBuilder {
 	return spiModel.NewDefaultPlcReadRequestBuilder(
 		c.GetPlcTagHandler(),
 		NewReader(
+			c.messageCodec,
+			c.tm,
+			c.configuration,
+			c.session,
+			append(c._options, options.WithCustomLogger(c.log))...,
+		),
+	)
+}
+
+func (c *Connection) WriteRequestBuilder() apiModel.PlcWriteRequestBuilder {
+	return spiModel.NewDefaultPlcWriteRequestBuilder(
+		c.GetPlcTagHandler(),
+		c.GetPlcValueHandler(),
+		NewWriter(
 			c.messageCodec,
 			c.tm,
 			c.configuration,

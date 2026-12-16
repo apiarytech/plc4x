@@ -21,6 +21,7 @@ package abeth
 
 import (
 	"context"
+	"math"
 	"runtime/debug"
 	"sync"
 
@@ -205,6 +206,13 @@ func (m *Reader) decodeReadResponse(tagName string, tag PlcTag, readResponse rea
 		}
 		return apiModel.PlcResponseCode_OK, spiValues.NewPlcDWORD(
 			uint32(data[0]) | uint32(data[1])<<8 | uint32(data[2])<<16 | uint32(data[3])<<24)
+	case FileTypeFloat:
+		if len(data) < 4 {
+			return apiModel.PlcResponseCode_INVALID_DATA, nil
+		}
+		// A float element is an IEEE 754 single in little-endian order. plc4j never decoded it.
+		return apiModel.PlcResponseCode_OK, spiValues.NewPlcREAL(math.Float32frombits(
+			uint32(data[0]) | uint32(data[1])<<8 | uint32(data[2])<<16 | uint32(data[3])<<24))
 	case FileTypeSinglebit:
 		if len(data) < 2 {
 			return apiModel.PlcResponseCode_INVALID_DATA, nil

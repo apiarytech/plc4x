@@ -50,12 +50,16 @@ const (
 // is added here because it is a real protocol parameter ('w') that plc4j buried in a constant, and
 // a station which insists on a smaller window otherwise drops the connection.
 type Configuration struct {
-	// requestTimeout bounds how long each of the two handshake round trips waits for its
+	// requestTimeout bounds how long each handshake round trip, and each command, waits for its
 	// confirmation.
 	requestTimeout time.Duration
 	// ackThreshold is how many I-format frames may go unacknowledged before an S-format
 	// acknowledgement is sent ('w' in the standard).
 	ackThreshold uint16
+	// selectBeforeOperate makes every command a select, confirmed by the station, followed by the
+	// execute (IEC 60870-5-101, 7.2.6.26): the station checks the point can be commanded before
+	// anything moves. Off by default, a command is executed directly.
+	selectBeforeOperate bool
 }
 
 // DefaultConfiguration is a connection without any options set.
@@ -99,6 +103,14 @@ func ParseFromOptions(localLog zerolog.Logger, connectionOptions map[string][]st
 			return Configuration{}, errors.Errorf("ack-threshold may not be larger than %d. Was %d", maxAckThreshold, parsedInt)
 		}
 		configuration.ackThreshold = uint16(parsedInt)
+	}
+
+	if selectString := reader.Get("select-before-operate"); selectString != "" {
+		parsed, err := strconv.ParseBool(selectString)
+		if err != nil {
+			return Configuration{}, errors.Wrapf(err, "Error parsing select-before-operate %s", selectString)
+		}
+		configuration.selectBeforeOperate = parsed
 	}
 
 	return configuration, nil

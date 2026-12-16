@@ -61,10 +61,16 @@ func waitForSentFrames(t *testing.T, transportInstance *test.TransportInstance, 
 // deterministic (the expectation is registered before the frame is sent).
 func newRunningConnection(t *testing.T) (*Connection, *test.TransportInstance) {
 	t.Helper()
+	return newRunningConnectionWith(t, DefaultConfiguration())
+}
+
+// newRunningConnectionWith is newRunningConnection with a configuration of the test's own.
+func newRunningConnectionWith(t *testing.T, configuration Configuration) (*Connection, *test.TransportInstance) {
+	t.Helper()
 	_options := testutils.EnrichOptionsWithOptionsForTesting(t)
 	codec, transportInstance := newTestCodec(t)
 	connection := NewConnection(
-		DefaultConfiguration(),
+		configuration,
 		codec,
 		map[string][]string{},
 		NewTagHandler(_options...),

@@ -65,6 +65,12 @@ func TestParseFromOptions(t *testing.T) {
 			connectionOptions: map[string][]string{"ack-threshold": {}},
 			want:              Configuration{requestTimeout: 4 * time.Second, ackThreshold: 8},
 		},
+		{
+			name:              "select before operate",
+			connectionOptions: map[string][]string{"select-before-operate": {"true"}},
+			want:              Configuration{requestTimeout: 4 * time.Second, ackThreshold: 8, selectBeforeOperate: true},
+		},
+		{name: "select before operate which isn't a boolean", connectionOptions: map[string][]string{"select-before-operate": {"maybe"}}, wantErr: true},
 		{name: "a request timeout which isn't a number", connectionOptions: map[string][]string{"request-timeout-ms": {"soon"}}, wantErr: true},
 		{name: "a request timeout of zero", connectionOptions: map[string][]string{"request-timeout-ms": {"0"}}, wantErr: true},
 		{name: "a window which isn't a number", connectionOptions: map[string][]string{"ack-threshold": {"lots"}}, wantErr: true},

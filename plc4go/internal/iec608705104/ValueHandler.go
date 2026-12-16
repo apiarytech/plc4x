@@ -20,14 +20,15 @@
 package iec608705104
 
 import (
+	apiModel "github.com/apache/plc4x/plc4go/pkg/api/model"
+	apiValues "github.com/apache/plc4x/plc4go/pkg/api/values"
 	"github.com/apache/plc4x/plc4go/spi/options"
 	spiValues "github.com/apache/plc4x/plc4go/spi/values"
 )
 
-// ValueHandler turns the values a user hands to a request into plc values. IEC 60870-5-104 exposes
-// no write path at all - the controlled station pushes and the controlling station listens - so this
-// exists only because the subscription request builder needs a value handler, and the default one is
-// all it takes. plc4j's Iec60870Connection answers with a DefaultPlcValueHandler for the same reason.
+// ValueHandler turns the values a user hands to a request into plc values. A subscription event
+// carries a struct (the value, its quality and its time); a write carries the one value of the
+// command its tag's :KIND names, so a write's value is parsed as that type.
 type ValueHandler struct {
 	spiValues.DefaultValueHandler
 }
@@ -36,4 +37,33 @@ func NewValueHandler(_options ...options.WithOption) ValueHandler {
 	return ValueHandler{
 		spiValues.NewDefaultValueHandler(_options...),
 	}
+}
+
+// commandValueTypes is the type of a write's value, per command kind.
+var commandValueTypes = map[string]apiValues.PlcValueType{
+	"SP":     apiValues.BOOL,
+	"DP":     apiValues.BOOL,
+	"FLOAT":  apiValues.REAL,
+	"SCALED": apiValues.INT,
+	"NORM":   apiValues.REAL,
+}
+
+// commandValueTag is a tag seen as the value its command carries.
+type commandValueTag struct {
+	Tag
+	valueType apiValues.PlcValueType
+}
+
+func (t commandValueTag) GetValueType() apiValues.PlcValueType {
+	return t.valueType
+}
+
+// NewPlcValue parses a write's value as its command's type.
+func (m ValueHandler) NewPlcValue(tag apiModel.PlcTag, value any) (apiValues.PlcValue, error) {
+	if typed, ok := tag.(Tag); ok {
+		if valueType, ok := commandValueTypes[typed.kind]; ok {
+			return m.DefaultValueHandler.ParseSimpleType(commandValueTag{typed, valueType}, value)
+		}
+	}
+	return m.DefaultValueHandler.NewPlcValue(tag, value)
 }

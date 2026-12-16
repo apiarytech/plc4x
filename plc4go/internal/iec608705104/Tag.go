@@ -75,6 +75,11 @@ func (c addressComponent) String() string {
 //	*/*          every point the station reports
 //	1/*          every point of ASDU 1
 //	*/5.*.0      every point whose IOA has 5 in its low octet and 0 in its high octet
+//	1/100:FLOAT  ASDU 1, information object 100, commanded as a short float set point
+//
+// The optional :KIND names the point's type the way this repository's IEC 60870-5-104 servers spell
+// it (SP, DP, FLOAT, SCALED, NORM). Subscribing ignores it - the type identification travels with
+// each ASDU - but a write needs it: it says which command the value goes out as (see Writer.go).
 //
 // This is the syntax plc4j's Iec608705104Tag only ever carried as a commented-out (and never
 // compiling) regex, recovered here and implemented for real: plc4j's Iec608705104TagHandler.parseTag
@@ -89,6 +94,8 @@ type Tag struct {
 	// ioa is one component when the information object address was spelled as a single number and
 	// three components (low, middle, high) when it was spelled octet by octet.
 	ioa []addressComponent
+	// kind is the point's command kind (one of commandKinds) or empty when the address named none.
+	kind string
 }
 
 var _ apiModel.PlcSubscriptionTag = Tag{}
@@ -191,7 +198,16 @@ func (t Tag) GetAddressString() string {
 		}
 		sb.WriteString(component.String())
 	}
+	if t.kind != "" {
+		sb.WriteByte(':')
+		sb.WriteString(t.kind)
+	}
 	return sb.String()
+}
+
+// GetKind is the command kind the address named (SP, DP, FLOAT, SCALED or NORM), or empty.
+func (t Tag) GetKind() string {
+	return t.kind
 }
 
 // GetValueType is what a subscription event for this tag carries. IEC 60870-5-104 addresses say

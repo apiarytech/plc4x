@@ -41,6 +41,8 @@ import (
 //	  asdu = N | N/N          the two octet common address of ASDU, low octet first
 //	  ioa  = N | N.N.N        the three octet information object address, low octet first
 //
+// optionally followed by :KIND (SP, DP, FLOAT, SCALED, NORM), the command a write sends.
+//
 // '*' is accepted in any position and matches whatever the station reports there.
 //
 // Both spellings of a part address the same number: 1/0 as a split ASDU is ASDU 1, and 2.0.0 as a
@@ -62,7 +64,16 @@ func NewTagHandler(_options ...options.WithOption) TagHandler {
 func (m TagHandler) ParseTag(tagAddress string) (apiModel.PlcTag, error) {
 	// Surrounding whitespace is trimmed, the way the plc4j tag does, so that the two languages
 	// accept exactly the same set of addresses. Whitespace *inside* an address is still refused.
-	parts := strings.Split(strings.TrimSpace(tagAddress), "/")
+	address := strings.TrimSpace(tagAddress)
+	kind := ""
+	if at := strings.LastIndexByte(address, ':'); at >= 0 {
+		kind = strings.ToUpper(strings.TrimSpace(address[at+1:]))
+		if _, ok := commandKinds[kind]; !ok {
+			return nil, errors.Errorf("Unable to parse %s: the type after ':' is one of SP, DP, FLOAT, SCALED or NORM", tagAddress)
+		}
+		address = strings.TrimSpace(address[:at])
+	}
+	parts := strings.Split(address, "/")
 	var asduPart []string
 	var ioaPart string
 	switch len(parts) {
@@ -92,7 +103,7 @@ func (m TagHandler) ParseTag(tagAddress string) (apiModel.PlcTag, error) {
 		return nil, errors.Wrapf(err, "Unable to parse the information object address of %s", tagAddress)
 	}
 
-	return Tag{asdu: asdu, ioa: ioa}, nil
+	return Tag{asdu: asdu, ioa: ioa, kind: kind}, nil
 }
 
 // ParseQuery is not supported. A controlled station can be asked for everything it has with a

@@ -32,12 +32,10 @@ func TestConnection_MetadataMatchesBuilders(t *testing.T) {
 	metadata := c.GetMetadata()
 
 	// IEC 60870-5-104 as this driver speaks it is push only: the controlled station reports what its
-	// own configuration says it should, and there is no request for the current value of a point. No
-	// command path either - a command needs an I-format frame, a send sequence number and the
-	// activation/confirmation/termination dance around it, none of which this driver does yet.
-	// plc4j's Iec60870514PlcDriver says the same by overriding canSubscribe and nothing else.
+	// own configuration says it should, and there is no request for the current value of a point. A
+	// write is a control command, confirmed by the station (Writer.go).
 	assert.False(t, metadata.CanRead(), "the station is never asked for a value")
-	assert.False(t, metadata.CanWrite(), "no command path")
+	assert.True(t, metadata.CanWrite(), "a write is a control command")
 	assert.True(t, metadata.CanSubscribe())
 	assert.False(t, metadata.CanBrowse(), "a general interrogation answers with ASDUs, not a directory")
 

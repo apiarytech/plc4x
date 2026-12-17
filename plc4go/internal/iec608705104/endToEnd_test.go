@@ -61,10 +61,16 @@ func waitForSentFrames(t *testing.T, transportInstance *test.TransportInstance, 
 // deterministic (the expectation is registered before the frame is sent).
 func newRunningConnection(t *testing.T) (*Connection, *test.TransportInstance) {
 	t.Helper()
+	return newRunningConnectionWith(t, DefaultConfiguration())
+}
+
+// newRunningConnectionWith is newRunningConnection with a configuration of the test's own.
+func newRunningConnectionWith(t *testing.T, configuration Configuration) (*Connection, *test.TransportInstance) {
+	t.Helper()
 	_options := testutils.EnrichOptionsWithOptionsForTesting(t)
 	codec, transportInstance := newTestCodec(t)
 	connection := NewConnection(
-		DefaultConfiguration(),
+		configuration,
 		codec,
 		map[string][]string{},
 		NewTagHandler(_options...),
@@ -171,4 +177,24 @@ func TestEndToEnd_AcknowledgementReachesTheWire(t *testing.T) {
 
 	// 680401001000: an S-format frame whose receive sequence number field is 8 << 1.
 	assert.Equal(t, mustDecodeHex(t, "680401001000"), waitForSentFrames(t, transportInstance, 6))
+}
+
+// A frame which stays alone is acknowledged once it is t2 old: a station waiting for w frames that
+// never come would close the connection after its t1.
+func TestEndToEnd_AcknowledgedAfterT2(t *testing.T) {
+	configuration := DefaultConfiguration()
+	configuration.ackTimeout = 300 * time.Millisecond
+	_, transportInstance := newRunningConnectionWith(t, configuration)
+
+	start := time.Now()
+	transportInstance.FillReadBuffer(iFormatFrame(0, 0, singlePointAsdu(13, 0x01)))
+	assert.Equal(t, mustDecodeHex(t, "680401000200"), waitForSentFrames(t, transportInstance, 6), "an S-format frame acknowledging frame 0")
+	assert.GreaterOrEqual(t, time.Since(start), 300*time.Millisecond, "not before t2")
+}
+
+// A station which hangs up leaves the connection not connected, so its owner can reconnect.
+func TestEndToEnd_HangUpIsNoticed(t *testing.T) {
+	connection, transportInstance := newRunningConnection(t)
+	require.NoError(t, transportInstance.Close())
+	assert.Eventually(t, func() bool { return !connection.IsConnected() }, 20*time.Second, 10*time.Millisecond)
 }

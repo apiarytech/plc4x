@@ -26,6 +26,7 @@ import (
 	"slices"
 	"sync"
 	"sync/atomic"
+	"time"
 
 	"github.com/rs/zerolog"
 
@@ -64,10 +65,9 @@ const (
 //  3. Each ASDU carries one or more information objects, each of which is one point; they are
 //     decoded and handed to the subscriptions whose tags cover them.
 //
-// There is no read path and no write path - not because they were left out, but because the
-// protocol as this driver speaks it has neither: a value arrives when the station decides to send
-// it. plc4j's Iec60870Connection says the same in its own javadoc ("No reads or writes are exposed -
-// only subscriptions") and implements exactly that.
+// There is no read path: a value arrives when the station decides to send it. Writes are control
+// commands (single, double and the three set points; see Writer.go), each confirmed by the station
+// with an activation confirmation. plc4j's Iec60870Connection exposes only subscriptions.
 type Connection struct {
 	_default.DefaultConnection
 
@@ -89,6 +89,18 @@ type Connection struct {
 	// nextExpectedSequenceNo is the send sequence number the station is expected to use next, which
 	// is exactly what an S-format acknowledgement has to carry.
 	nextExpectedSequenceNo uint16
+	// firstUnacknowledged is when the oldest frame not acknowledged yet arrived; the worker
+	// acknowledges it once it is ackTimeout ('t2') old.
+	firstUnacknowledged time.Time
+	// sendSequenceNo is the send sequence number of the next I-format frame this side sends: the
+	// commands.
+	sendSequenceNo uint16
+
+	// commandMutex keeps one command in flight at a time.
+	commandMutex sync.Mutex
+	// confirmationsMutex guards confirmations, the commands waiting for the station's answer.
+	confirmationsMutex sync.Mutex
+	confirmations      map[commandKey]chan readWriteModel.ASDU
 
 	// subscribersMutex guards the subscriber list, which Subscribe writes while the
 	// incoming-message worker reads it.
@@ -292,7 +304,9 @@ func (c *Connection) startIncomingWorker() {
 	c.lifecycleMutex.Unlock()
 
 	incomingMessageChannel := c.messageCodec.GetDefaultIncomingMessageChannel()
+	ackTicker := time.NewTicker(ackCheckInterval(c.configuration.ackTimeout))
 	c.wg.Go(func() {
+		defer ackTicker.Stop()
 		defer func() {
 			if err := recover(); err != nil {
 				c.log.Error().
@@ -308,6 +322,8 @@ func (c *Connection) startIncomingWorker() {
 				return
 			case message := <-incomingMessageChannel:
 				c.handleIncomingMessage(workerCtx, message)
+			case <-ackTicker.C:
+				c.acknowledgeIfDue(workerCtx, time.Now())
 			}
 		}
 	})
@@ -330,8 +346,8 @@ func (c *Connection) handleIncomingMessage(ctx context.Context, message spi.Mess
 			c.log.Error().Err(err).Msg("Failed to confirm a test frame")
 		}
 	case readWriteModel.APDUSFormat:
-		// The station acknowledging frames we sent. This driver sends no I-format frames at all, so
-		// there is nothing outstanding for it to acknowledge.
+		// The station acknowledging the commands we sent. A command waits for its confirmation,
+		// which acknowledges it as well, so nothing more is kept here.
 		c.log.Trace().Uint16("receiveSequenceNo", typed.GetReceiveSequenceNo()>>1).Msg("Supervisory frame")
 	default:
 		c.log.Debug().Type("message", message).Msg("Unexpected IEC 60870-5-104 frame")
@@ -379,9 +395,79 @@ func (c *Connection) handleDataFrame(ctx context.Context, apdu readWriteModel.AP
 			Msg("Dropping a sequence-of-objects ASDU: the generated model cannot address its objects")
 		return
 	}
+	if c.answersCommand(asdu) {
+		// The station's answer to one of our commands, not a reading: it goes to the command alone.
+		return
+	}
 	for _, subscriber := range c.activeSubscribers() {
 		subscriber.publish(asdu)
 	}
+}
+
+// answersCommand hands the station's confirmation of a command to the command waiting for it, and
+// reports whether the ASDU is such an answer: a confirmation, or the termination which may follow
+// it, of a command type. Those are never published - they echo what this side sent.
+func (c *Connection) answersCommand(asdu readWriteModel.ASDU) bool {
+	typeIdentification := asdu.GetTypeIdentification()
+	isCommand := false
+	for _, commandType := range commandKinds {
+		isCommand = isCommand || commandType == typeIdentification
+	}
+	cause := asdu.GetCauseOfTransmission()
+	if !isCommand || len(asdu.GetInformationObjects()) != 1 {
+		return false
+	}
+	if cause == readWriteModel.CauseOfTransmission_TERMINATION_ACTIVATION_ACTTERM {
+		return true
+	}
+	if !isCommandAnswer(cause) {
+		return false
+	}
+	key := commandKey{typeIdentification, asdu.GetAsduAddressField(), asdu.GetInformationObjects()[0].GetAddress() & maxInformationObjectAddress}
+	c.confirmationsMutex.Lock()
+	waiting := c.confirmations[key]
+	c.confirmationsMutex.Unlock()
+	if waiting != nil {
+		select {
+		case waiting <- asdu:
+		default:
+			c.log.Debug().Msg("a second confirmation of the same command")
+		}
+	} else {
+		c.log.Debug().Stringer("type", typeIdentification).Msg("a command confirmation nobody waits for")
+	}
+	return true
+}
+
+// expectConfirmation registers a command waiting for its confirmation.
+func (c *Connection) expectConfirmation(key commandKey) <-chan readWriteModel.ASDU {
+	waiting := make(chan readWriteModel.ASDU, 1)
+	c.confirmationsMutex.Lock()
+	defer c.confirmationsMutex.Unlock()
+	if c.confirmations == nil {
+		c.confirmations = map[commandKey]chan readWriteModel.ASDU{}
+	}
+	c.confirmations[key] = waiting
+	return waiting
+}
+
+// forgetConfirmation takes a command off the waiting list.
+func (c *Connection) forgetConfirmation(key commandKey) {
+	c.confirmationsMutex.Lock()
+	defer c.confirmationsMutex.Unlock()
+	delete(c.confirmations, key)
+}
+
+// sendDataFrame sends an ASDU in an I-format frame, with this side's send sequence number and an
+// acknowledgement of every frame received so far - which is why the received count starts again.
+func (c *Connection) sendDataFrame(ctx context.Context, asdu readWriteModel.ASDU) error {
+	c.ackMutex.Lock()
+	sendSequenceNo := c.sendSequenceNo
+	c.sendSequenceNo = (sendSequenceNo + 1) & sequenceNumberMask
+	receiveSequenceNo := c.nextExpectedSequenceNo
+	c.unacknowledged = 0
+	c.ackMutex.Unlock()
+	return c.messageCodec.Send(ctx, "command", readWriteModel.NewAPDUIFormat(sendSequenceNo<<1, receiveSequenceNo<<1, asdu))
 }
 
 // decodableAsdu reports whether the objects of an ASDU can be trusted to belong to the addresses the
@@ -392,12 +478,37 @@ func decodableAsdu(asdu readWriteModel.ASDU) bool {
 	return !asdu.GetStructureQualifier() || len(asdu.GetInformationObjects()) <= 1
 }
 
+// acknowledgeIfDue sends an S-format acknowledgement when the oldest unacknowledged frame has
+// waited 't2': a station sending fewer than w frames in t1 would otherwise close the connection.
+func (c *Connection) acknowledgeIfDue(ctx context.Context, now time.Time) {
+	c.ackMutex.Lock()
+	if c.unacknowledged == 0 || now.Sub(c.firstUnacknowledged) < c.configuration.ackTimeout {
+		c.ackMutex.Unlock()
+		return
+	}
+	c.unacknowledged = 0
+	nextExpected := c.nextExpectedSequenceNo
+	c.ackMutex.Unlock()
+	if err := c.messageCodec.Send(ctx, "acknowledge", readWriteModel.NewAPDUSFormat(commandSupervisoryFormat, nextExpected<<1)); err != nil {
+		c.log.Error().Err(err).Msg("Failed to acknowledge received data frames")
+	}
+}
+
+// ackCheckInterval is how often the worker looks for a due acknowledgement: a tenth of t2, at
+// least every second and at most every 10 ms.
+func ackCheckInterval(ackTimeout time.Duration) time.Duration {
+	return min(max(ackTimeout/10, 10*time.Millisecond), time.Second)
+}
+
 // noteReceivedDataFrame records an I-format frame and reports the sequence number to acknowledge
 // plus whether an acknowledgement is due. The window is the standard's 'w' parameter.
 func (c *Connection) noteReceivedDataFrame(sendSequenceNo uint16) (uint16, bool) {
 	c.ackMutex.Lock()
 	defer c.ackMutex.Unlock()
 	c.nextExpectedSequenceNo = (sendSequenceNo + 1) & sequenceNumberMask
+	if c.unacknowledged == 0 {
+		c.firstUnacknowledged = time.Now()
+	}
 	c.unacknowledged++
 	if c.unacknowledged < c.configuration.ackThreshold {
 		return c.nextExpectedSequenceNo, false
@@ -442,14 +553,13 @@ func (c *Connection) activeSubscribers() []*Subscriber {
 // Metadata and builders
 ////////////////////////////////////////////////////////////////////////////////////////////////////
 
-// GetMetadata advertises subscribing and nothing else, which is all this protocol offers: the
-// controlled station pushes what its configuration says it should, and there is no request a
-// controlling station can make for the current value of a point (nor, in this driver, any command it
-// can send). plc4j's Iec60870514PlcDriver says the same by overriding canSubscribe alone.
+// GetMetadata advertises subscribing and writing: the controlled station pushes what its
+// configuration says it should, there is no request for the current value of a point, and a write
+// is a control command (Writer.go). plc4j's Iec60870514PlcDriver overrides canSubscribe alone.
 func (c *Connection) GetMetadata() apiModel.PlcConnectionMetadata {
 	return &_default.DefaultConnectionMetadata{
 		ProvidesReading:     false,
-		ProvidesWriting:     false,
+		ProvidesWriting:     true,
 		ProvidesSubscribing: true,
 		ProvidesBrowsing:    false,
 	}
@@ -461,6 +571,17 @@ func (c *Connection) SubscriptionRequestBuilder() apiModel.PlcSubscriptionReques
 		c.GetPlcValueHandler(),
 		NewSubscriber(c, append(c._options, options.WithCustomLogger(c.log))...),
 	)
+}
+
+// WriteRequestBuilder sends each tag's value as the control command its :KIND names.
+func (c *Connection) WriteRequestBuilder() apiModel.PlcWriteRequestBuilder {
+	return spiModel.NewDefaultPlcWriteRequestBuilder(c.GetPlcTagHandler(), c.GetPlcValueHandler(), writerFunc(c.write))
+}
+
+type writerFunc func(ctx context.Context, writeRequest apiModel.PlcWriteRequest) <-chan apiModel.PlcWriteRequestResult
+
+func (f writerFunc) Write(ctx context.Context, writeRequest apiModel.PlcWriteRequest) <-chan apiModel.PlcWriteRequestResult {
+	return f(ctx, writeRequest)
 }
 
 // UnsubscriptionRequestBuilder hands out the default builder: the handles carry the subscriber they

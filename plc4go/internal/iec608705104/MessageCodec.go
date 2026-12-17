@@ -20,6 +20,7 @@
 package iec608705104
 
 import (
+	"bufio"
 	"context"
 	"slices"
 
@@ -189,6 +190,12 @@ func (m *MessageCodec) Receive(ctx context.Context) (spi.Message, error) {
 		if transportError, ok := transports.AsTransportError(err); ok && transportError.Kind() == transports.TransportErrorFatal {
 			return nil, err
 		}
+		if connectionLost(ti, err) {
+			// The station closed the connection (as it does when its frames go unacknowledged
+			// for t1): every further read ends the same way, so the codec stops and the
+			// connection is invalidated, letting its owner reconnect.
+			return nil, transports.NewTransportError(transports.TransportErrorFatal, errors.Wrap(err, "error filling buffer"))
+		}
 		// Fall through on non-fatal errors, we might have enough data buffered already.
 		m.log.Trace().Err(err).Msg("Error filling buffer, continuing with what's available")
 	}
@@ -277,6 +284,9 @@ func (m *MessageCodec) skipOneByte(ctx context.Context, reason string, args ...a
 		if transportError, ok := transports.AsTransportError(err); ok && transportError.Kind() == transports.TransportErrorFatal {
 			return false, err
 		}
+		if connectionLost(m.GetTransportInstance(), err) {
+			return false, transports.NewTransportError(transports.TransportErrorFatal, err)
+		}
 		return false, nil
 	}
 	m.resyncSkippedBytes++
@@ -288,4 +298,15 @@ func (m *MessageCodec) noteResyncComplete() {
 		m.log.Warn().Uint64("skippedBytes", m.resyncSkippedBytes).Msg("IEC 60870-5-104 stream resynchronized")
 		m.resyncSkippedBytes = 0
 	}
+}
+
+// connectionLost reports whether a read error means the connection is gone. The buffered transports
+// hand an EOF back wrapped as a plain error, not as a transport error, so the transport classifies
+// it; the timeouts of a fill which simply found nothing, and a full buffer, are no loss.
+func connectionLost(ti transports.TransportInstance, err error) bool {
+	if transports.ErrorIs(err, context.DeadlineExceeded) || transports.ErrorIs(err, context.Canceled) ||
+		transports.ErrorIs(err, bufio.ErrBufferFull) {
+		return false
+	}
+	return ti.ClassifyError(err) == transports.TransportErrorFatal
 }

@@ -35,7 +35,7 @@ func TestConnection_MetadataMatchesBuilders(t *testing.T) {
 	// logical read", and plc4j's AbEthDriver overrides canRead and nothing else. Subscribing is
 	// there because it is emulated by polling the read path.
 	assert.True(t, metadata.CanRead())
-	assert.False(t, metadata.CanWrite(), "ab-eth has no write command")
+	assert.True(t, metadata.CanWrite(), "protected typed logical write")
 	assert.True(t, metadata.CanSubscribe())
 	assert.False(t, metadata.CanBrowse(), "the ab-eth driver has no browser")
 

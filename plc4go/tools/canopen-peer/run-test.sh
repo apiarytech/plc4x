@@ -21,8 +21,8 @@ candump -L vcan0 > /tmp/candump.log 2>&1 &
 /opt/canopen/bin/python3 /src/plc4go/tools/canopen-peer/python_node.py vcan0 0x22 > /tmp/python_node.log 2>&1 &
 sleep 2
 status=0
-# Compiling this package with optimizations takes over 4 GB of memory, which can stop a small
-# Docker machine. The tests do not use it, only link it.
+# Compiling this package fills a 6 GB Docker machine with optimizations; without them a first
+# build needs about 4.4 GB. The tests do not use it, only link it.
 export GOFLAGS="'-gcflags=github.com/apache/plc4x/plc4go/protocols/bacnetip/readwrite/model=-N -l'"
 CANOPEN_TEST_INTERFACE=vcan0 CANOPEN_TEST_CANOPENNODE=0x21 CANOPEN_TEST_PYTHON=0x22 \
   go test -timeout 180s -count=1 -v -run 'TestSocketCAN|TestPeer' ./internal/canopen/ || status=$?

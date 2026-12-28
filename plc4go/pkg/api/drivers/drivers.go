@@ -27,6 +27,7 @@ import (
 	"github.com/apache/plc4x/plc4go/internal/cbus"
 	"github.com/apache/plc4x/plc4go/internal/eip"
 	"github.com/apache/plc4x/plc4go/internal/firmata"
+	"github.com/apache/plc4x/plc4go/internal/genericcan"
 	"github.com/apache/plc4x/plc4go/internal/iec608705104"
 	"github.com/apache/plc4x/plc4go/internal/knxnetip"
 	modbus2 "github.com/apache/plc4x/plc4go/internal/modbus"
@@ -67,6 +68,15 @@ func RegisterCanopenDriver(driverManager plc4go.PlcDriverManager, _options ...co
 	driver := canopen.NewDriver(converter.WithOptionToInternal(_options...)...)
 	driverManager.RegisterDriver(driver)
 	// SocketCAN is the real bus (Linux only); the virtual bus is in-process, for tests and simulation.
+	transports.RegisterSocketCanTransport(driverManager)
+	transports.RegisterVirtualCanTransport(driverManager)
+	return driver
+}
+
+// RegisterGenericCanDriver registers the driver for plain CAN, frames without CANopen on top.
+func RegisterGenericCanDriver(driverManager plc4go.PlcDriverManager, _options ...config.WithOption) plc4go.PlcDriver {
+	driver := genericcan.NewDriver(converter.WithOptionToInternal(_options...)...)
+	driverManager.RegisterDriver(driver)
 	transports.RegisterSocketCanTransport(driverManager)
 	transports.RegisterVirtualCanTransport(driverManager)
 	return driver

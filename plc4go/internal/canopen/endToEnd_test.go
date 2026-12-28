@@ -315,7 +315,26 @@ func TestReadExpeditedAndSegmented(t *testing.T) {
 	require.Equal(t, apiModel.PlcResponseCode_OK, response.GetResponseCode("real"))
 	assert.InDelta(t, 12.5, response.GetValue("real").GetFloat32(), 0)
 	assert.Equal(t, apiModel.PlcResponseCode_NOT_FOUND, response.GetResponseCode("missing"))
-	assert.Equal(t, apiModel.PlcResponseCode_UNSUPPORTED, response.GetResponseCode("pdo"))
+	assert.Equal(t, apiModel.PlcResponseCode_REQUEST_TIMEOUT, response.GetResponseCode("pdo"), "nobody sent this PDO")
+}
+
+func TestReadPDOIsTheLastOne(t *testing.T) {
+	bus := t.Name()
+	node := startNode(t, bus, 5)
+	connection := connect(t, bus, "request-timeout-ms=300&pdo-stale-after-ms=150")
+
+	// The first read waits for the first PDO.
+	time.AfterFunc(50*time.Millisecond, func() { node.send(0x185, []byte{0x34, 0x12, 0xFF}) })
+	response := read(t, connection, map[string]string{"value": "TRANSMIT_PDO_1:5:UNSIGNED16"})
+	require.Equal(t, apiModel.PlcResponseCode_OK, response.GetResponseCode("value"))
+	assert.EqualValues(t, 0x1234, response.GetValue("value").GetUint16())
+
+	time.Sleep(300 * time.Millisecond)
+	started := time.Now()
+	response = read(t, connection, map[string]string{"value": "TRANSMIT_PDO_1:5:UNSIGNED16", "never": "TRANSMIT_PDO_2:5:UNSIGNED16"})
+	assert.Less(t, time.Since(started), 100*time.Millisecond)
+	assert.Equal(t, apiModel.PlcResponseCode_REQUEST_TIMEOUT, response.GetResponseCode("value"), "older than pdo-stale-after-ms")
+	assert.Equal(t, apiModel.PlcResponseCode_REQUEST_TIMEOUT, response.GetResponseCode("never"))
 }
 
 func TestWriteExpeditedAndSegmented(t *testing.T) {

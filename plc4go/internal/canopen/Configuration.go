@@ -32,7 +32,7 @@ import (
 
 // Configuration is what a canopen connection string can say. Ported from plc4j's
 // CANOpenConfiguration (node-id, heartbeat, request-timeout-ms), plus heartbeat-interval-ms, which
-// plc4j fixes at 10 seconds.
+// plc4j fixes at 10 seconds, and pdo-stale-after-ms, for the PDO reads plc4j doesn't have.
 type Configuration struct {
 	// nodeID is the node id this connection uses on the bus: the producer id of its heartbeat. 0
 	// means none, which is fine for a connection that only acts as an SDO client and listener.
@@ -43,6 +43,9 @@ type Configuration struct {
 	heartbeatInterval time.Duration
 	// requestTimeout bounds each step of an SDO transfer: how long to wait for each answer.
 	requestTimeout time.Duration
+	// pdoStaleAfter is the age past which reading a PDO tag no longer returns the last PDO. 0 means
+	// any age.
+	pdoStaleAfter time.Duration
 }
 
 const (
@@ -93,6 +96,14 @@ func ParseFromOptions(localLog zerolog.Logger, connectionOptions map[string][]st
 		return Configuration{}, err
 	}
 
+	if text := reader.Get("pdo-stale-after-ms"); text != "" {
+		millis, err := strconv.ParseUint(text, 10, 32)
+		if err != nil {
+			return Configuration{}, errors.Wrapf(err, "error parsing pdo-stale-after-ms %q", text)
+		}
+		configuration.pdoStaleAfter = time.Duration(millis) * time.Millisecond
+	}
+
 	if configuration.heartbeat && configuration.nodeID == 0 {
 		return Configuration{}, errors.New("heartbeat=true needs a node-id in 1..127 to produce the heartbeat as")
 	}
@@ -114,6 +125,6 @@ func parseMillis(text, name string, fallback time.Duration) (time.Duration, erro
 }
 
 func (c Configuration) String() string {
-	return fmt.Sprintf("canopen.Configuration{nodeID: %d, heartbeat: %t, heartbeatInterval: %s, requestTimeout: %s}",
-		c.nodeID, c.heartbeat, c.heartbeatInterval, c.requestTimeout)
+	return fmt.Sprintf("canopen.Configuration{nodeID: %d, heartbeat: %t, heartbeatInterval: %s, requestTimeout: %s, pdoStaleAfter: %s}",
+		c.nodeID, c.heartbeat, c.heartbeatInterval, c.requestTimeout, c.pdoStaleAfter)
 }

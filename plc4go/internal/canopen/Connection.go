@@ -55,6 +55,11 @@ type Connection struct {
 	configuration Configuration
 	messageCodec  *MessageCodec
 	subscriber    *Subscriber
+	// lastPDOs is what reading a PDO tag returns.
+	lastPDOs *lastPDOs
+	// firstPDODeadline is until when such a read waits for the first PDO. Past it a PDO nobody
+	// sends doesn't hold a reader up.
+	firstPDODeadline time.Time
 
 	// sdoMutex serialises SDO transfers. A node serves one SDO transfer at a time per SDO channel
 	// and its answers carry nothing that ties them to a request, so two transfers in flight on the
@@ -81,6 +86,7 @@ func NewConnection(messageCodec *MessageCodec, configuration Configuration, conn
 	connection := &Connection{
 		configuration: configuration,
 		messageCodec:  messageCodec,
+		lastPDOs:      newLastPDOs(),
 		log:           customLogger,
 		_options:      _options,
 	}
@@ -123,6 +129,7 @@ func (c *Connection) GetMessageCodec() spi.MessageCodec {
 }
 
 func (c *Connection) Connect(ctx context.Context) error {
+	c.firstPDODeadline = time.Now().Add(c.configuration.requestTimeout)
 	if err := c.DefaultConnection.Connect(ctx); err != nil {
 		return errors.Wrap(err, "error opening the CAN bus")
 	}
@@ -185,11 +192,14 @@ func (c *Connection) handleFrame(frame readWriteModel.CANOpenFrame) {
 		// Our own traffic echoed back by a transport that loops frames to the sender.
 		return
 	}
+	if payload, ok := frame.GetPayload().(readWriteModel.CANOpenPDOPayload); ok {
+		c.lastPDOs.put(pdoKey{frame.GetService(), frame.GetNodeId()}, payload.GetPdo().GetData())
+	}
 	c.subscriber.publish(frame)
 }
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////
-// Read: SDO upload
+// Read: SDO upload, last PDO received
 ////////////////////////////////////////////////////////////////////////////////////////////////////
 
 func (c *Connection) read(ctx context.Context, readRequest apiModel.PlcReadRequest) <-chan apiModel.PlcReadRequestResult {
@@ -210,8 +220,16 @@ func (c *Connection) read(ctx context.Context, readRequest apiModel.PlcReadReque
 				responseCodes[tagName] = apiModel.PlcResponseCode_INVALID_ADDRESS
 				continue
 			}
+			if tag.Kind == TagKindPDO {
+				code, value := c.readPDO(ctx, tagName, tag)
+				responseCodes[tagName] = code
+				if value != nil {
+					plcValues[tagName] = value
+				}
+				continue
+			}
 			if tag.Kind != TagKindSDO {
-				// PDO, NMT and heartbeat traffic is pushed; it is subscribed to, not read.
+				// NMT and heartbeat traffic is pushed; it is subscribed to, not read.
 				responseCodes[tagName] = apiModel.PlcResponseCode_UNSUPPORTED
 				continue
 			}
@@ -244,6 +262,21 @@ func (c *Connection) readSDO(ctx context.Context, tagName string, tag Tag) (apiM
 	value, err := decodeValue(ctx, tag.DataType, data)
 	if err != nil {
 		c.log.Warn().Err(err).Str("tagName", tagName).Hex("data", data).Msg("SDO upload data doesn't decode as the tag's type")
+		return apiModel.PlcResponseCode_INVALID_DATA, nil
+	}
+	return apiModel.PlcResponseCode_OK, value
+}
+
+// readPDO returns the last PDO received. Nothing goes on the bus: a node sends its PDOs when its own
+// configuration says so.
+func (c *Connection) readPDO(ctx context.Context, tagName string, tag Tag) (apiModel.PlcResponseCode, apiValues.PlcValue) {
+	pdo, ok := c.lastPDOs.get(ctx, pdoKey{tag.Service, tag.Node}, c.firstPDODeadline)
+	if !ok || (c.configuration.pdoStaleAfter != 0 && time.Since(pdo.received) > c.configuration.pdoStaleAfter) {
+		return apiModel.PlcResponseCode_REQUEST_TIMEOUT, nil
+	}
+	value, err := decodeValue(ctx, tag.DataType, pdo.data)
+	if err != nil {
+		c.log.Debug().Err(err).Str("tagName", tagName).Hex("data", pdo.data).Msg("the last PDO doesn't decode as the tag's type")
 		return apiModel.PlcResponseCode_INVALID_DATA, nil
 	}
 	return apiModel.PlcResponseCode_OK, value

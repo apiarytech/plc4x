@@ -1,0 +1,51 @@
+# Licensed to the Apache Software Foundation (ASF) under one
+# or more contributor license agreements.  See the NOTICE file
+# distributed with this work for additional information
+# regarding copyright ownership.  The ASF licenses this file
+# to you under the Apache License, Version 2.0 (the
+# "License"); you may not use this file except in compliance
+# with the License.  You may obtain a copy of the License at
+#
+#   https://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing,
+# software distributed under the License is distributed on an
+# "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY
+# KIND, either express or implied.  See the License for the
+# specific language governing permissions and limitations
+# under the License.
+
+# The controller on an emulated chip, and CAN simulators on its bus, each in its own container.
+# Needs Docker only: no CAN support in the kernel, so it runs on Windows and macOS too.
+#
+#   docker compose -f sim/compose.yaml run --rm --build bits      the bit-level tests
+#   docker compose -f sim/compose.yaml run --rm --build devices   CANopen and sensor simulators
+#   docker compose -f sim/compose.yaml down
+name: pio-can-sim
+x-image: &image
+  image: pio-can-sim
+  build:
+    context: ..
+    dockerfile: sim/Dockerfile
+services:
+  bits:
+    <<: *image
+    command: ["node", "test.mjs", "/slcan.hex"]
+  bus:
+    <<: *image
+    command: ["node", "serve.mjs", "/slcan.hex", "500000"]
+    init: true
+  canopen-device:
+    <<: *image
+    command: ["python3", "simulators/devices.py", "canopen", "socket://bus:4001"]
+    depends_on: [bus]
+    init: true
+  sensors:
+    <<: *image
+    command: ["python3", "simulators/devices.py", "sensors", "socket://bus:4001"]
+    depends_on: [bus]
+    init: true
+  devices:
+    <<: *image
+    command: ["python3", "simulators/check.py", "socket://bus:4000"]
+    depends_on: [bus, canopen-device, sensors]

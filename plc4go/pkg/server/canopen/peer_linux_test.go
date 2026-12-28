@@ -30,6 +30,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
 	"time"
 
@@ -86,7 +87,7 @@ func TestPeerPythonMaster(t *testing.T) {
 }
 
 // TestPeerCANopenNodeMaster is CANopenNode as the master, by the CiA 309-3 commands its Linux
-// device takes on standard input.
+// device takes on standard input and answers there.
 func TestPeerCANopenNodeMaster(t *testing.T) {
 	canopend := os.Getenv("CANOPEN_TEST_CANOPEND")
 	if canopend == "" {
@@ -100,11 +101,19 @@ func TestPeerCANopenNodeMaster(t *testing.T) {
 	}
 	command := exec.CommandContext(t.Context(), canopend, iface, "-i", "1", "-c", "stdio")
 	command.Dir = directory
-	input, err := command.StdinPipe()
+	// canopend writes its answers to its standard input, as if it were a terminal: give it a
+	// socket, which goes both ways, not a pipe.
+	pair, err := syscall.Socketpair(syscall.AF_UNIX, syscall.SOCK_STREAM|syscall.SOCK_CLOEXEC, 0)
 	require.NoError(t, err)
+	require.NoError(t, syscall.SetNonblock(pair[0], true))
+	ours, theirs := os.NewFile(uintptr(pair[0]), "gateway"), os.NewFile(uintptr(pair[1]), "canopend")
+	defer func() { _ = ours.Close() }()
 	output := &lockedBuffer{}
-	command.Stdout, command.Stderr = output, output
-	require.NoError(t, command.Start())
+	command.Stdin, command.Stdout, command.Stderr = theirs, output, output
+	err = command.Start()
+	_ = theirs.Close()
+	require.NoError(t, err)
+	go func() { _, _ = io.Copy(output, ours) }()
 	defer func() {
 		_ = command.Process.Kill()
 		_ = command.Wait()
@@ -122,9 +131,10 @@ func TestPeerCANopenNodeMaster(t *testing.T) {
 		{"[7] 5 write 0x1017 0 u16 100", "[7] OK"},
 		{"[8] 5 start", "[8] OK"},
 	} {
-		_, err := io.WriteString(input, exchange.command+"\n")
+		_, err := io.WriteString(ours, exchange.command+"\n")
 		require.NoError(t, err)
-		require.Eventually(t, func() bool { return strings.Contains(output.String(), exchange.answer) }, 3*time.Second, 10*time.Millisecond, "%s: want %s", exchange.command, exchange.answer)
+		// Not require: one run shows every wrong answer.
+		assert.Eventually(t, func() bool { return strings.Contains(output.String(), exchange.answer) }, 3*time.Second, 10*time.Millisecond, "%s: want %s", exchange.command, exchange.answer)
 	}
 	assert.Equal(t, float32(7.5), source.get("setpoint"))
 }

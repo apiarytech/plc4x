@@ -91,7 +91,7 @@ func (s *Server) initiateUpload(at address, now time.Time) {
 		}
 		var err error
 		if data, err = encode(e.dataType, value); err != nil {
-			s.report(errors.Wrapf(err, "%s (%s)", e.address, e.tag))
+			s.report(errors.Wrapf(err, "%s (%s)", e.address, e.name))
 			s.abort(at, abortCannotStore)
 			return
 		}
@@ -238,7 +238,7 @@ func (s *Server) download(e *entry, data []byte) AbortCode {
 func (s *Server) write(e *entry, from string, data []byte) AbortCode {
 	value := decode(e.dataType, data)
 	if err := s.cfg.Source.Write(e.tag, from, value); err != nil {
-		s.report(errors.Wrapf(err, "%s wrote %s (%s)", from, e.address, e.tag))
+		s.report(errors.Wrapf(err, "%s wrote %s (%s)", from, e.address, e.name))
 		return abortCannotStore
 	}
 	if s.cfg.OnWrite != nil {

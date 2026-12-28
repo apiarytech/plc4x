@@ -187,8 +187,12 @@ func (d *dictionary) addObjects(objects []Object) (transmit, receive [pdoCount][
 	whole := map[uint16]bool{}
 	for _, object := range objects {
 		a := address{object.Index, object.Sub}
+		name := object.Name
+		if name == "" {
+			name = object.Tag
+		}
 		fail := func(format string, args ...any) error {
-			return errors.Errorf("object %s (%s): %s", a, object.Tag, fmt.Sprintf(format, args...))
+			return errors.Errorf("object %s (%s): %s", a, name, fmt.Sprintf(format, args...))
 		}
 		info, ok := types[object.Type]
 		switch {
@@ -201,16 +205,12 @@ func (d *dictionary) addObjects(objects []Object) (transmit, receive [pdoCount][
 		case object.Sub == 0xFF:
 			return transmit, receive, fail("sub-index 255 is reserved")
 		case d.entries[a] != nil:
-			return transmit, receive, fail("%s is there already", d.entries[a].tag)
+			return transmit, receive, fail("%s is there already", d.entries[a].name)
 		}
 		if object.Sub == 0 {
 			whole[object.Index] = true
 		}
 		highest[object.Index] = max(highest[object.Index], object.Sub)
-		name := object.Name
-		if name == "" {
-			name = object.Tag
-		}
 		d.add(&entry{
 			address: a, name: name, dataType: object.Type, writable: object.Writable, mappable: info.bits != 0,
 			tag: object.Tag, data: make([]byte, object.Type.size()),
@@ -219,16 +219,16 @@ func (d *dictionary) addObjects(objects []Object) (transmit, receive [pdoCount][
 		for _, pdo := range []struct {
 			number   int
 			mappings *[pdoCount][]uint32
-			name     string
+			kind     string
 		}{{object.TPDO, &transmit, "TPDO"}, {object.RPDO, &receive, "RPDO"}} {
 			switch {
 			case pdo.number == 0:
 				continue
 			case pdo.number < 0 || pdo.number > pdoCount:
-				return transmit, receive, fail("there is no %s %d, only 1..%d", pdo.name, pdo.number, pdoCount)
+				return transmit, receive, fail("there is no %s %d, only 1..%d", pdo.kind, pdo.number, pdoCount)
 			case info.bits == 0:
 				return transmit, receive, fail("a PDO can't carry a %s", object.Type)
-			case pdo.name == "RPDO" && !object.Writable:
+			case pdo.kind == "RPDO" && !object.Writable:
 				return transmit, receive, fail("an RPDO writes the object, and it is read only")
 			}
 			mapping := &pdo.mappings[pdo.number-1]
@@ -246,7 +246,7 @@ func (d *dictionary) addObjects(objects []Object) (transmit, receive [pdoCount][
 				bits += m & 0xFF
 			}
 			if len(*mapping) > maxMapped || bits > 64 {
-				return transmit, receive, fail("%s %d is full: it carries %d objects and 8 bytes at most", pdo.name, pdo.number, maxMapped)
+				return transmit, receive, fail("%s %d is full: it carries %d objects and 8 bytes at most", pdo.kind, pdo.number, maxMapped)
 			}
 		}
 	}
@@ -256,7 +256,7 @@ func (d *dictionary) addObjects(objects []Object) (transmit, receive [pdoCount][
 			continue
 		}
 		if whole[index] {
-			return transmit, receive, errors.Errorf("object 0x%04X: sub-index 0 of an object with several is their number, it can't hold %s", index, d.at(index, 0).tag)
+			return transmit, receive, errors.Errorf("object 0x%04X: sub-index 0 of an object with several is their number, it can't hold %s", index, d.at(index, 0).name)
 		}
 		d.record(index, fmt.Sprintf("Object %04X", index), objectRecord, sub)
 	}

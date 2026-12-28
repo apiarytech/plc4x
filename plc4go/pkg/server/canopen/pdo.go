@@ -232,7 +232,7 @@ func (p *transmitPDO) data() []byte {
 			if data, err := encode(e.dataType, value); err == nil {
 				e.data = data
 			} else {
-				p.server.report(errors.Wrapf(err, "%s (%s)", e.address, e.tag))
+				p.server.report(errors.Wrapf(err, "%s (%s)", e.address, e.name))
 			}
 		}
 		frame |= toUint(e.data) << offset

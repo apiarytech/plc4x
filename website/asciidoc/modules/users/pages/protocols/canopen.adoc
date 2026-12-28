@@ -167,3 +167,45 @@ Change of transport requires code modifications and injection of new "transport"
 
 Socketcan seems to be most widespread way to access CAN bus.
 It also masks different hardware variants which might come with their own drivers.
+
+== PLC4Go
+
+plc4go's client takes the addresses above without the array size. Its transports are `socketcan`
+(Linux) and `virtualcan` (an in-process bus): `canopen:socketcan://can0`.
+
+Reading a PDO address returns the last such PDO received; nothing goes on the bus. A PDO nobody sent
+gives `REQUEST_TIMEOUT`, and so does one older than the option `pdo-stale-after-ms` (0, the default,
+means any age). A PDO address holds the first value of the PDO. For one with several values, address
+its COB-ID with the xref:protocols/genericcan.adoc[Generic CAN] driver.
+
+=== Server
+
+The package `plc4go/pkg/server/canopen` is a CANopen device: it serves an application's variables in
+an object dictionary to the master of the bus.
+
+[cols="2,5a"]
+|===
+|Service |What it does
+
+| SDO
+| Expedited and segmented transfers. Block transfers are refused, which makes a master use segments.
+
+| PDO
+| Four transmit and four receive PDOs with a default mapping from the configuration. The master may
+change mapping, identifier, transmission type (0-240, 254, 255), inhibit time and event timer.
+
+| NMT
+| Boot-up, the four states and both resets. The option to start by itself is off by default.
+
+| Error control
+| Heartbeat producer, four heartbeat consumers, or node guarding.
+
+| Emergency
+| A lost master (0x8130) and a receive PDO that is too short (0x8210).
+
+| EDS
+| `Server.EDS` writes the electronic data sheet for the master's configuration tool.
+|===
+
+It does not have LSS, SYNC or TIME production, stored parameters (0x1010), 29 bit identifiers and
+PDOs on remote request.

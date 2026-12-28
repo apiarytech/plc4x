@@ -43,7 +43,8 @@ xref:protocols/canopen.adoc[CANopen].
 
 |===
 
-There is no read support; the driver only writes and subscribes.
+There is no read support in plc4j; the driver only writes and subscribes. plc4go also reads, see
+<<plc4go>>.
 
 == Connection String
 
@@ -69,7 +70,7 @@ include::partial$genericcan.adoc[]
 
 == Tag Addresses
 
-Addressing is implemented in Java. There is no read support; the driver writes and subscribes. See
+This section describes plc4j. plc4go takes the same addresses and more, see <<plc4go>>. See
 the xref:protocols/index.adoc[protocol support matrix] for what each implementation does.
 
 === General Format
@@ -133,3 +134,58 @@ types.
 * xref:protocols/can.adoc[CAN Bus] - the shared transport and frame model used by this driver.
 * xref:protocols/canopen.adoc[CANopen] - the driver to use for devices that follow the CANopen
 application layer instead of raw frames.
+
+[#plc4go]
+== PLC4Go
+
+plc4go's driver has the same protocol code. Its transports are `socketcan` (Linux) and `virtualcan`
+(an in-process bus): `genericcan:socketcan://can0`.
+
+=== Addresses
+
+----
+id[/byte[.bit]]:type[arraySize]{byte-order: BIG_ENDIAN, bits: n, length: n}
+----
+
+[cols="2,5a"]
+|===
+|Part |Meaning
+
+| `id`
+| The frame identifier, decimal or hexadecimal with `0x`. It is an extended (29 bit) one when it is
+above `0x7FF` or written with eight hexadecimal digits.
+
+| `/byte.bit`
+| Where the field starts. Bit 0 is the least significant bit of a byte. In a little-endian field the
+position is that of its least significant bit (bit 0 by default); in a big-endian one that of its most
+significant bit (bit 7 by default), which is how DBC files count. Without a position the field starts
+on the next whole byte after the field of the same frame before it in the request.
+
+| `type`
+| The types above, `BYTE`, and `RAW`: `RAW[n]` is n bytes, `RAW` the rest of the frame.
+
+| `byte-order`
+| `LITTLE_ENDIAN` (the default) or `BIG_ENDIAN`.
+
+| `bits`
+| Narrows a whole number to fewer bits than its type has. A signed one is sign-extended.
+
+| `length`
+| The data length of the frame a write sends. By default the frame ends with its last field.
+|===
+
+- `0x181/0:UNSIGNED16` - bytes 0 and 1 of standard frame 0x181.
+- `0x181/2.3:BOOLEAN` - bit 3 of byte 2.
+- `0x18FEF100/1:UNSIGNED16` - bytes 1 and 2 of an extended frame.
+- `0x200/1.4:UNSIGNED16{bits: 10}` - a 10 bit number that starts at bit 4 of byte 1.
+
+=== Operations
+
+- *Read* returns the last frame received; nothing goes on the bus. Until the request timeout after
+connecting, a read waits for the first frame. An identifier nobody sent gives `REQUEST_TIMEOUT`, and
+so does a frame older than the option `stale-after-ms` (0, the default, means any age).
+- *Write* sends one frame for each identifier in the request, with all its fields in that request.
+Bits no field covers are zero, so the fields of a frame have to be written together. When one of them
+can't be encoded, the frame is not sent.
+- *Subscribe* reports every frame, or on change of state only those with another value. Cyclic
+subscriptions are refused.

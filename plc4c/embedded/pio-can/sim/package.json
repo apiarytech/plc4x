@@ -1,0 +1,8 @@
+{
+  "name": "pio-can-sim",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "The RP2350 CAN controller on an emulated chip, against an independent CAN node",
+  "dependencies": { "rp2350js": "2.0.1" }
+}

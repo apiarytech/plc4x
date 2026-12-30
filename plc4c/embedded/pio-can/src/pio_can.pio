@@ -1,0 +1,96 @@
+; Licensed to the Apache Software Foundation (ASF) under one
+; or more contributor license agreements.  See the NOTICE file
+; distributed with this work for additional information
+; regarding copyright ownership.  The ASF licenses this file
+; to you under the Apache License, Version 2.0 (the
+; "License"); you may not use this file except in compliance
+; with the License.  You may obtain a copy of the License at
+;
+; https://www.apache.org/licenses/LICENSE-2.0
+;
+; Unless required by applicable law or agreed to in writing,
+; software distributed under the License is distributed on an
+; "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY
+; KIND, either express or implied.  See the License for the
+; specific language governing permissions and limitations
+; under the License.
+; /
+
+; The bit level of a CAN controller, in one PIO block of an RP2350. Three programs, all 32
+; instructions of it. All state machines run at 64 ticks a bit, in step:
+;
+;   receive   finds the bit boundaries, samples the bus at tick 52 (81 %)
+;   transmit  drives a plan, two bits per bus bit (level to drive, level to expect), and lets go
+;             of the bus at the first bit that does not read as expected
+;   schedule  counts bits and starts transmit at the bit the software named
+;
+; Synchronisation: a falling edge starts a bit when the bit before was sampled recessive. The bit
+; clock follows the edge in full; the standard's limit on that (SJW) is not kept. Edges while
+; TXD is dominant are our own, late by the transceiver's delay, and are ignored.
+
+.pio_version 1
+
+.define public FLAG_START 0     ; schedule to transmit: the next bit is the first of the plan
+.define public FLAG_BIT 1       ; receive to transmit: a bit starts in 4 ticks
+.define public FLAG_SAMPLE 2    ; receive to schedule: a bit was sampled
+
+.define public TICKS 64
+
+.program plc4c_can_receive
+; in: TXD, RXD (two pins in this order); jmp pin: RXD; autopush at 2 bits
+.wrap_target
+sample:
+    in pins, 2                  ; 52
+    irq set FLAG_SAMPLE         ; 53
+    jmp pin recessive   [3]     ; 54
+    irq set FLAG_BIT            ; 58
+    set x, 12           [3]     ; 59, no edge can follow a dominant bit
+count:
+    jmp x-- count       [3]     ; 63 = 13 x 4 ticks
+    jmp sample                  ; 115, then 116 is tick 52 of the next bit
+recessive:
+    irq set FLAG_BIT            ; 58
+    set x, 13                   ; 59
+poll:                           ; 60 + 14 x 4 ticks = 116
+    jmp pin high
+    mov y, pins                 ; RXD is low, so this is TXD
+    jmp !y still                ; our own edge
+    set x, 9            [3]     ; an edge: sample 52 ticks after it
+    jmp count
+high:
+    nop                 [1]
+still:
+    jmp x-- poll
+.wrap
+
+.program plc4c_can_transmit
+; out, set: TXD; jmp pin: RXD; autopull at 32 bits, first bit in bit 0
+.wrap_target
+idle:
+    set pins, 1
+    wait 1 irq FLAG_START
+    irq clear FLAG_BIT
+public bit:
+    wait 1 irq FLAG_BIT [3]
+    out pins, 1         [31]    ; 63
+    out x, 1            [20]    ; 95
+    jmp pin high                ; 116 = 52
+    jmp !x bit
+    jmp idle
+high:
+    jmp x-- bit
+.wrap
+
+.program plc4c_can_schedule
+; x: minus the number of bits sampled so far; the software writes the value to start at
+.fifo txget
+.wrap_target
+top:
+    wait 1 irq FLAG_SAMPLE [31]
+    jmp x-- compare
+compare:
+    mov osr, rxfifo[0]
+    mov y, osr
+    jmp x != y top
+    irq set FLAG_START
+.wrap
